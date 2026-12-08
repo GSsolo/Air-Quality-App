@@ -56,6 +56,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _searchCity() {
+    if (_isLoading) return;
+
     final city = _cityController.text.trim();
 
     if (city.isEmpty) {
@@ -239,7 +241,9 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
-              onPressed: () => _loadCity(_currentCity),
+              onPressed: _isLoading
+                  ? null
+                  : () => _loadCity(_currentCity),
               icon: const Icon(Icons.refresh),
               label: const Text('Try Again'),
               style: ElevatedButton.styleFrom(
@@ -254,7 +258,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final airQuality = _airQuality!;
 
-    // Gunakan warna netral jika AQI tidak tersedia.
     final aqiColor = airQuality.aqi != null
         ? _getAqiColor(airQuality.aqi!)
         : Colors.grey;
@@ -471,6 +474,7 @@ class _HomeScreenState extends State<HomeScreen> {
             // City search
             TextField(
               controller: _cityController,
+              enabled: !_isLoading,
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _searchCity(),
               decoration: InputDecoration(
@@ -510,6 +514,22 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+
+            // Loading progress bar
+            if (_isLoading) ...[
+              const SizedBox(height: 12),
+              const ClipRRect(
+                borderRadius: BorderRadius.all(
+                  Radius.circular(10),
+                ),
+                child: LinearProgressIndicator(
+                  minHeight: 4,
+                  backgroundColor: Color(0xFFE2EFEC),
+                  color: primaryColor,
+                ),
+              ),
+            ],
+
             const SizedBox(height: 30),
 
             // AQI overview
