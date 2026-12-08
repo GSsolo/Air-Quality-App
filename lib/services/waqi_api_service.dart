@@ -1,3 +1,5 @@
+
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -6,110 +8,165 @@ import '../config/api_config.dart';
 import '../models/air_quality.dart';
 
 class WaqiApiService {
-  // Daftar stasiun alternatif untuk Makassar.
+  static const Duration _timeoutDuration = Duration(seconds: 15);
+
   static const List<String> _makassarStations = [
-    'A503761', // Antang - Nafas
-    'A416851', // Makassar Ujung Pandang
+    'A503761',
+    'A416851',
   ];
 
   static Future<AirQuality> fetchByCity(String city) async {
     if (ApiConfig.waqiToken.isEmpty) {
-      throw Exception('WAQI API token tidak ditemukan.');
+      throw Exception(
+        'API token belum dikonfigurasi. Periksa file env.json.',
+      );
     }
 
     final normalizedCity = city.trim().toLowerCase();
 
-    // Khusus Makassar, coba beberapa stasiun.
-    if (normalizedCity == 'makassar') {
-      AirQuality? fallbackData;
+    if (normalizedCity.isEmpty) {
+      throw Exception('Nama kota tidak boleh kosong.');
+    }
 
-      for (final stationId in _makassarStations) {
-        try {
-          final result = await _fetchStation(stationId);
-
-          // Prioritaskan stasiun yang memiliki nilai AQI.
-          if (result.aqi != null) {
-            return result;
-          }
-
-          // Simpan data jika AQI belum tersedia.
-          fallbackData ??= result;
-        } catch (_) {
-          // Jika satu stasiun gagal, coba stasiun berikutnya.
-          continue;
-        }
+    try {
+      if (normalizedCity == 'makassar') {
+        return await _fetchMakassar();
       }
 
-      // Jika semua stasiun tidak memiliki AQI,
-      // kembalikan data terakhir yang berhasil diperoleh.
-      if (fallbackData != null) {
-        return fallbackData;
+      final searchUrl = Uri.parse(
+        '${ApiConfig.waqiBaseUrl}/search/'
+        '?keyword=${Uri.encodeQueryComponent(city.trim())}'
+        '&token=${ApiConfig.waqiToken}',
+      );
+
+      final searchResponse = await http
+          .get(searchUrl)
+          .timeout(_timeoutDuration);
+
+      if (searchResponse.statusCode != 200) {
+        throw Exception(
+          'Server pencarian sedang bermasalah. '
+          'HTTP ${searchResponse.statusCode}.',
+        );
       }
 
-      throw Exception('Data dari seluruh stasiun Makassar tidak tersedia.');
+      final searchData = _decodeResponse(searchResponse.body);
+
+      if (searchData['status'] != 'ok') {
+        throw Exception(
+          'Pencarian kota gagal. ${searchData['data']}',
+        );
+      }
+
+      final stations = searchData['data'];
+
+      if (stations is! List || stations.isEmpty) {
+        throw Exception(
+          'Stasiun pemantauan untuk "$city" tidak ditemukan.',
+        );
+      }
+
+      final firstStation = stations.first;
+
+      if (firstStation is! Map) {
+        throw Exception('Data stasiun tidak valid.');
+      }
+
+      final stationId = firstStation['uid'];
+
+      if (stationId == null) {
+        throw Exception('ID stasiun tidak ditemukan.');
+      }
+
+      return await _fetchStation('@$stationId');
+    } on TimeoutException {
+      throw Exception(
+        'Koneksi terlalu lama. Periksa internet dan coba lagi.',
+      );
+    } on http.ClientException {
+      throw Exception(
+        'Tidak dapat terhubung ke server. Periksa koneksi internet.',
+      );
+    } on FormatException {
+      throw Exception(
+        'Format data dari server tidak valid.',
+      );
     }
-
-    // Pencarian stasiun untuk kota lainnya.
-    final searchUrl = Uri.parse(
-      '${ApiConfig.waqiBaseUrl}/search/'
-      '?keyword=${Uri.encodeQueryComponent(city)}'
-      '&token=${ApiConfig.waqiToken}',
-    );
-
-    final searchResponse = await http.get(searchUrl);
-
-    if (searchResponse.statusCode != 200) {
-      throw Exception('Search HTTP Error: ${searchResponse.statusCode}');
-    }
-
-    final searchData = jsonDecode(searchResponse.body) as Map<String, dynamic>;
-
-    if (searchData['status'] != 'ok') {
-      throw Exception('WAQI Search Error: ${searchData['data']}');
-    }
-
-    final stations = searchData['data'] as List<dynamic>;
-
-    if (stations.isEmpty) {
-      throw Exception('No monitoring station found for "$city".');
-    }
-
-    final firstStation = stations.first as Map<String, dynamic>;
-
-    final stationId = firstStation['uid'];
-
-    if (stationId == null) {
-      throw Exception('Station ID tidak ditemukan.');
-    }
-
-    return _fetchStation('@$stationId');
   }
 
-  // Mengambil data dari satu stasiun WAQI.
-  static Future<AirQuality> _fetchStation(String stationId) async {
+  static Future<AirQuality> _fetchMakassar() async {
+    AirQuality? fallbackData;
+
+    for (final stationId in _makassarStations) {
+      try {
+        final result = await _fetchStation(stationId);
+
+        if (result.aqi != null) {
+          return result;
+        }
+
+        fallbackData ??= result;
+      } on Exception {
+        continue;
+      }
+    }
+
+    if (fallbackData != null) {
+      return fallbackData;
+    }
+
+    throw Exception(
+      'Data dari seluruh stasiun Makassar tidak tersedia.',
+    );
+  }
+
+  static Future<AirQuality> _fetchStation(
+    String stationId,
+  ) async {
     final feedUrl = Uri.parse(
       '${ApiConfig.waqiBaseUrl}/feed/$stationId/'
       '?token=${ApiConfig.waqiToken}',
     );
 
-    final response = await http.get(feedUrl);
+    final response = await http
+        .get(feedUrl)
+        .timeout(_timeoutDuration);
 
     if (response.statusCode != 200) {
-      throw Exception('Feed HTTP Error: ${response.statusCode}');
+      throw Exception(
+        'Server data kualitas udara bermasalah. '
+        'HTTP ${response.statusCode}.',
+      );
     }
 
-    final feedData = jsonDecode(response.body) as Map<String, dynamic>;
+    final feedData = _decodeResponse(response.body);
 
     if (feedData['status'] != 'ok') {
-      throw Exception('WAQI Feed Error: ${feedData['data']}');
+      throw Exception(
+        'Data kualitas udara gagal diperoleh: ${feedData['data']}',
+      );
     }
 
     final data = feedData['data'];
 
-    if (data is! Map<String, dynamic>) {
-      throw Exception('Format data WAQI tidak valid.');
+    if (data is! Map) {
+      throw Exception('Data kualitas udara tidak valid.');
     }
 
-    return AirQuality.fromJson(data);
+    return AirQuality.fromJson(
+      Map<String, dynamic>.from(data),
+    );
+  }
+
+  static Map<String, dynamic> _decodeResponse(String body) {
+    final decoded = jsonDecode(body);
+
+    if (decoded is! Map) {
+      throw const FormatException(
+        'Respons server bukan JSON object.',
+      );
+    }
+
+    return Map<String, dynamic>.from(decoded);
   }
 }
