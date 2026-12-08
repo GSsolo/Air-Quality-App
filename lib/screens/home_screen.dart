@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/air_quality.dart';
@@ -12,7 +13,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final TextEditingController _cityController = TextEditingController();
+  final TextEditingController _cityController =
+      TextEditingController();
 
   static const Color primaryColor = Color(0xFF168B79);
   static const Color backgroundColor = Color(0xFFF5F8FA);
@@ -22,18 +24,25 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _errorMessage;
   String _currentCity = 'Jakarta';
 
+  List<String> _recentCities = [];
+
   @override
   void initState() {
     super.initState();
     _initializeApp();
   }
 
-  // Membaca kota terakhir yang tersimpan.
+  // Membaca kota terakhir dan riwayat pencarian.
   Future<void> _initializeApp() async {
     String initialCity = 'Jakarta';
+    List<String> savedRecentCities = [];
 
     try {
-      final savedCity = await CityPreferencesService.getLastCity();
+      final savedCity =
+          await CityPreferencesService.getLastCity();
+
+      savedRecentCities =
+          await CityPreferencesService.getRecentCities();
 
       if (savedCity != null && savedCity.trim().isNotEmpty) {
         initialCity = savedCity;
@@ -46,6 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     setState(() {
       _currentCity = initialCity;
+      _recentCities = savedRecentCities;
     });
 
     await _loadCity(initialCity);
@@ -55,18 +65,37 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadCity(String city) async {
     if (_isLoading) return;
 
+    final normalizedCity = city.trim();
+
+    if (normalizedCity.isEmpty) return;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final result = await WaqiApiService.fetchByCity(city);
+      final result =
+          await WaqiApiService.fetchByCity(normalizedCity);
 
       // Simpan kota setelah data berhasil diperoleh.
       try {
-        await CityPreferencesService.saveLastCity(city);
-        await CityPreferencesService.saveRecentCity(city);
+        await CityPreferencesService.saveLastCity(
+          normalizedCity,
+        );
+
+        await CityPreferencesService.saveRecentCity(
+          normalizedCity,
+        );
+
+        final recentCities =
+            await CityPreferencesService.getRecentCities();
+
+        if (mounted) {
+          setState(() {
+            _recentCities = recentCities;
+          });
+        }
       } catch (_) {
         // Kegagalan penyimpanan tidak membatalkan data AQI.
       }
@@ -75,7 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       setState(() {
         _airQuality = result;
-        _currentCity = city;
+        _currentCity = normalizedCity;
         _isLoading = false;
       });
     } catch (error) {
@@ -88,6 +117,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  // Mencari kota melalui kolom pencarian.
   void _searchCity() {
     if (_isLoading) return;
 
@@ -95,13 +125,80 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (city.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a city name.')),
+        const SnackBar(
+          content: Text('Please enter a city name.'),
+        ),
       );
       return;
     }
 
     FocusScope.of(context).unfocus();
     _loadCity(city);
+  }
+
+  // Memilih kota dari riwayat pencarian.
+  void _selectRecentCity(String city) {
+    if (_isLoading) return;
+
+    _cityController.text = city;
+    FocusScope.of(context).unfocus();
+
+    _loadCity(city);
+  }
+
+  // Tampilan riwayat pencarian.
+  Widget _buildRecentSearches() {
+    if (_recentCities.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Recent Searches',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF24333D),
+              ),
+            ),
+            Text(
+              '${_recentCities.length} cities',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _recentCities.map((city) {
+            return ActionChip(
+              avatar: const Icon(
+                Icons.location_on_outlined,
+                size: 17,
+                color: primaryColor,
+              ),
+              label: Text(city),
+              backgroundColor: Colors.white,
+              side: const BorderSide(
+                color: Color(0xFFE8EEF0),
+              ),
+              onPressed: _isLoading
+                  ? null
+                  : () => _selectRecentCity(city),
+            );
+          }).toList(),
+        ),
+      ],
+    );
   }
 
   Color _getAqiColor(int aqi) {
@@ -113,7 +210,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return const Color(0xFF7A2935);
   }
 
-  Widget _buildSectionTitle(String title, String subtitle) {
+  Widget _buildSectionTitle(
+    String title,
+    String subtitle,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -128,7 +228,10 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 5),
         Text(
           subtitle,
-          style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+          style: TextStyle(
+            fontSize: 13,
+            color: Colors.grey.shade600,
+          ),
         ),
       ],
     );
@@ -146,7 +249,9 @@ class _HomeScreenState extends State<HomeScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFE8EEF0)),
+          border: Border.all(
+            color: const Color(0xFFE8EEF0),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -157,7 +262,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: const Color(0xFFE8F5F2),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: primaryColor, size: 22),
+              child: Icon(
+                icon,
+                color: primaryColor,
+                size: 22,
+              ),
             ),
             const SizedBox(height: 14),
             Text(
@@ -179,7 +288,10 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             Text(
               unit,
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.grey.shade600,
+              ),
             ),
           ],
         ),
@@ -194,7 +306,10 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.all(40),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [Color(0xFF168B79), Color(0xFF36AD91)],
+            colors: [
+              Color(0xFF168B79),
+              Color(0xFF36AD91),
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -202,11 +317,16 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         child: const Column(
           children: [
-            CircularProgressIndicator(color: Colors.white),
+            CircularProgressIndicator(
+              color: Colors.white,
+            ),
             SizedBox(height: 18),
             Text(
               'Fetching air quality data...',
-              style: TextStyle(color: Colors.white, fontSize: 14),
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+              ),
             ),
           ],
         ),
@@ -220,7 +340,9 @@ class _HomeScreenState extends State<HomeScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xFFE8EEF0)),
+          border: Border.all(
+            color: const Color(0xFFE8EEF0),
+          ),
         ),
         child: Column(
           children: [
@@ -243,7 +365,10 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               _errorMessage ?? 'Please try again.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+              ),
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
@@ -271,7 +396,10 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF168B79), Color(0xFF36AD91)],
+          colors: [
+            Color(0xFF168B79),
+            Color(0xFF36AD91),
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -305,12 +433,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 5),
                     const Text(
                       'Air quality monitoring data',
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.location_on, color: Colors.white, size: 25),
+              const Icon(
+                Icons.location_on,
+                color: Colors.white,
+                size: 25,
+              ),
             ],
           ),
           const SizedBox(height: 28),
@@ -327,13 +462,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const Text(
                   'US AQI',
-                  style: TextStyle(fontSize: 14, color: Colors.white70),
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.white70,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 DecoratedBox(
                   decoration: const BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.all(Radius.circular(30)),
+                    borderRadius: BorderRadius.all(
+                      Radius.circular(30),
+                    ),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -362,12 +502,19 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.info_outline, color: Colors.white, size: 19),
+                const Icon(
+                  Icons.info_outline,
+                  color: Colors.white,
+                  size: 19,
+                ),
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
                     'Dominant pollutant: ${airQuality.dominantPollutant.toUpperCase()}',
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
@@ -377,7 +524,10 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 12),
             Text(
               'Last updated: ${airQuality.updateTime}',
-              style: const TextStyle(color: Colors.white70, fontSize: 11),
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+              ),
             ),
           ],
         ],
@@ -411,7 +561,10 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.only(right: 16),
             child: CircleAvatar(
               backgroundColor: const Color(0xFFE2F2EE),
-              child: Icon(Icons.air, color: primaryColor),
+              child: Icon(
+                Icons.air,
+                color: primaryColor,
+              ),
             ),
           ),
         ],
@@ -440,7 +593,10 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 8),
             Text(
               'Check the air quality in your city today.',
-              style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey.shade600,
+              ),
             ),
             const SizedBox(height: 24),
 
@@ -452,21 +608,31 @@ class _HomeScreenState extends State<HomeScreen> {
               onSubmitted: (_) => _searchCity(),
               decoration: InputDecoration(
                 hintText: 'Search city...',
-                prefixIcon: const Icon(Icons.search, color: primaryColor),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  color: primaryColor,
+                ),
                 filled: true,
                 fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(vertical: 17),
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 17,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: Color(0xFFE8EEF0)),
+                  borderSide: const BorderSide(
+                    color: Color(0xFFE8EEF0),
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: primaryColor, width: 1.5),
+                  borderSide: const BorderSide(
+                    color: primaryColor,
+                    width: 1.5,
+                  ),
                 ),
                 suffixIcon: IconButton(
                   onPressed: _isLoading ? null : _searchCity,
@@ -478,11 +644,21 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
+            const SizedBox(height: 18),
+
+            // Recent search history
+            _buildRecentSearches(),
+
+            if (_recentCities.isNotEmpty)
+              const SizedBox(height: 12),
+
             // Loading progress bar
             if (_isLoading) ...[
               const SizedBox(height: 12),
               const ClipRRect(
-                borderRadius: BorderRadius.all(Radius.circular(10)),
+                borderRadius: BorderRadius.all(
+                  Radius.circular(10),
+                ),
                 child: LinearProgressIndicator(
                   minHeight: 4,
                   backgroundColor: Color(0xFFE2EFEC),
