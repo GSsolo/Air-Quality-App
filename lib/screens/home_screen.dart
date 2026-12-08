@@ -39,6 +39,56 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  // Pollutant information card
+  Widget _buildPollutantCard(
+    String name,
+    String value,
+    String unit,
+    IconData icon,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            color: Colors.teal.shade700,
+            size: 26,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            name,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            unit,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey.shade600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -114,7 +164,6 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Location
                   Row(
                     mainAxisAlignment:
                         MainAxisAlignment.spaceBetween,
@@ -135,7 +184,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   const SizedBox(height: 24),
 
-                  // AQI Value
                   Center(
                     child: Column(
                       children: [
@@ -156,7 +204,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(height: 12),
 
-                        // AQI Category
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 20,
@@ -182,7 +229,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   const Divider(),
                   const SizedBox(height: 12),
 
-                  // Sample data notice
                   Row(
                     children: [
                       Icon(
@@ -202,6 +248,86 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ],
+              ),
+            ),
+
+            const SizedBox(height: 32),
+
+            // Pollutant Details
+            const Text(
+              'Pollutant Details',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            Text(
+              'Air pollutants concentration',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // First row
+            Row(
+              children: [
+                Expanded(
+                  child: _buildPollutantCard(
+                    'PM2.5',
+                    '12.4',
+                    'µg/m³',
+                    Icons.blur_on,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildPollutantCard(
+                    'PM10',
+                    '18.6',
+                    'µg/m³',
+                    Icons.grain,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            // Second row
+            Row(
+              children: [
+                Expanded(
+                  child: _buildPollutantCard(
+                    'NO2',
+                    '8.2',
+                    'µg/m³',
+                    Icons.cloud,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildPollutantCard(
+                    'O3',
+                    '21.5',
+                    'µg/m³',
+                    Icons.wb_sunny,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            Text(
+              'Note: All pollutant values are sample data.',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+                fontStyle: FontStyle.italic,
               ),
             ),
           ],
