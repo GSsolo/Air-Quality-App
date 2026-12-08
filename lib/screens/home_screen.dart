@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/air_quality.dart';
 import '../services/waqi_api_service.dart';
+import '../services/city_preferences_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -26,10 +27,37 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCity(_currentCity);
+    _initializeApp();
   }
 
+  // Membaca kota terakhir yang tersimpan.
+  Future<void> _initializeApp() async {
+    String initialCity = 'Jakarta';
+
+    try {
+      final savedCity =
+          await CityPreferencesService.getLastCity();
+
+      if (savedCity != null && savedCity.trim().isNotEmpty) {
+        initialCity = savedCity;
+      }
+    } catch (_) {
+      // Gunakan Jakarta jika penyimpanan gagal dibaca.
+    }
+
+    if (!mounted) return;
+
+    setState(() {
+      _currentCity = initialCity;
+    });
+
+    await _loadCity(initialCity);
+  }
+
+  // Mengambil data kualitas udara berdasarkan kota.
   Future<void> _loadCity(String city) async {
+    if (_isLoading) return;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -37,6 +65,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       final result = await WaqiApiService.fetchByCity(city);
+
+      // Simpan kota setelah data berhasil diperoleh.
+      try {
+        await CityPreferencesService.saveLastCity(city);
+      } catch (_) {
+        // Kegagalan penyimpanan tidak membatalkan data AQI.
+      }
 
       if (!mounted) return;
 
@@ -241,9 +276,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
-              onPressed: _isLoading
-                  ? null
-                  : () => _loadCity(_currentCity),
+              onPressed: () => _loadCity(_currentCity),
               icon: const Icon(Icons.refresh),
               label: const Text('Try Again'),
               style: ElevatedButton.styleFrom(
