@@ -1,6 +1,9 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../models/air_quality.dart';
+import '../services/waqi_api_service.dart';
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -15,6 +18,43 @@ class _HomeScreenState extends State<HomeScreen> {
   static const Color primaryColor = Color(0xFF168B79);
   static const Color backgroundColor = Color(0xFFF5F8FA);
 
+  AirQuality? _airQuality;
+  bool _isLoading = false;
+  String? _errorMessage;
+  String _currentCity = 'Jakarta';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCity(_currentCity);
+  }
+
+  Future<void> _loadCity(String city) async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await WaqiApiService.fetchByCity(city);
+
+      if (!mounted) return;
+
+      setState(() {
+        _airQuality = result;
+        _currentCity = city;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
   void _searchCity() {
     final city = _cityController.text.trim();
 
@@ -27,13 +67,17 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Searching for $city... AQI lookup will be added next.',
-        ),
-      ),
-    );
+    FocusScope.of(context).unfocus();
+    _loadCity(city);
+  }
+
+  Color _getAqiColor(int aqi) {
+    if (aqi <= 50) return const Color(0xFF168B79);
+    if (aqi <= 100) return const Color(0xFFE5A000);
+    if (aqi <= 150) return const Color(0xFFE87535);
+    if (aqi <= 200) return const Color(0xFFD94343);
+    if (aqi <= 300) return const Color(0xFF8A4BAF);
+    return const Color(0xFF7A2935);
   }
 
   Widget _buildSectionTitle(String title, String subtitle) {
@@ -62,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildPollutantCard(
     String name,
-    String value,
+    double? value,
     String unit,
     IconData icon,
   ) {
@@ -102,7 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              value,
+              value?.toStringAsFixed(1) ?? '--',
               style: const TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
@@ -118,6 +162,243 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildAqiCard() {
+    if (_isLoading) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(40),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFF168B79),
+              Color(0xFF36AD91),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: const Column(
+          children: [
+            CircularProgressIndicator(
+              color: Colors.white,
+            ),
+            SizedBox(height: 18),
+            Text(
+              'Fetching air quality data...',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_errorMessage != null || _airQuality == null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: const Color(0xFFE8EEF0),
+          ),
+        ),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.cloud_off_outlined,
+              size: 42,
+              color: Colors.redAccent,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Unable to load air quality data',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF24333D),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _errorMessage ?? 'Please try again.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: () => _loadCity(_currentCity),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try Again'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryColor,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final airQuality = _airQuality!;
+
+    // Gunakan warna netral jika AQI tidak tersedia.
+    final aqiColor = airQuality.aqi != null
+        ? _getAqiColor(airQuality.aqi!)
+        : Colors.grey;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFF168B79),
+            Color(0xFF36AD91),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: primaryColor.withValues(alpha: 0.18),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      airQuality.city,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    const Text(
+                      'Air quality monitoring data',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.location_on,
+                color: Colors.white,
+                size: 25,
+              ),
+            ],
+          ),
+          const SizedBox(height: 28),
+          Center(
+            child: Column(
+              children: [
+                Text(
+                  airQuality.aqi?.toString() ?? 'N/A',
+                  style: const TextStyle(
+                    fontSize: 76,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const Text(
+                  'US AQI',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.all(
+                      Radius.circular(30),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 9,
+                    ),
+                    child: Text(
+                      airQuality.aqiCategory,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: aqiColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline,
+                  color: Colors.white,
+                  size: 19,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    'Dominant pollutant: ${airQuality.dominantPollutant.toUpperCase()}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (airQuality.updateTime != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Last updated: ${airQuality.updateTime}',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -156,13 +437,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             const Text(
               'Breathe better,',
               style: TextStyle(
@@ -180,7 +459,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 8),
-
             Text(
               'Check the air quality in your city today.',
               style: TextStyle(
@@ -190,7 +468,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 24),
 
-            // Search field
+            // City search
             TextField(
               controller: _cityController,
               textInputAction: TextInputAction.search,
@@ -224,7 +502,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 suffixIcon: IconButton(
-                  onPressed: _searchCity,
+                  onPressed: _isLoading ? null : _searchCity,
                   icon: const Icon(
                     Icons.arrow_forward_rounded,
                     color: primaryColor,
@@ -232,204 +510,64 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 30),
 
-            // AQI Section
+            // AQI overview
             _buildSectionTitle(
               'Air Quality Overview',
               'Current air quality information',
             ),
             const SizedBox(height: 16),
-
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFF168B79),
-                    Color(0xFF36AD91),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: primaryColor.withValues(alpha: 0.18),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment:
-                        MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Makassar, Indonesia',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          SizedBox(height: 5),
-                          Text(
-                            'Sample location',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Icon(
-                        Icons.location_on,
-                        color: Colors.white,
-                        size: 25,
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 28),
-
-                  const Center(
-                    child: Column(
-                      children: [
-                        Text(
-                          '42',
-                          style: TextStyle(
-                            fontSize: 76,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                        Text(
-                          'US AQI',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.white70,
-                          ),
-                        ),
-                        SizedBox(height: 14),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.all(
-                              Radius.circular(30),
-                            ),
-                          ),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 22,
-                              vertical: 9,
-                            ),
-                            child: Text(
-                              'Good',
-                              style: TextStyle(
-                                color: primaryColor,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: Colors.white,
-                          size: 19,
-                        ),
-                        SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            'Sample data for UI development only.',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _buildAqiCard(),
 
             const SizedBox(height: 30),
 
-            // Pollutant section
+            // Pollutant details
             _buildSectionTitle(
               'Pollutant Details',
               'Air pollutant concentration',
             ),
             const SizedBox(height: 16),
-
             Row(
               children: [
                 _buildPollutantCard(
                   'PM2.5',
-                  '12.4',
+                  _airQuality?.pm25,
                   'µg/m³',
                   Icons.blur_on,
                 ),
                 const SizedBox(width: 12),
                 _buildPollutantCard(
                   'PM10',
-                  '18.6',
+                  _airQuality?.pm10,
                   'µg/m³',
                   Icons.grain,
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
-
             Row(
               children: [
                 _buildPollutantCard(
                   'NO2',
-                  '8.2',
+                  _airQuality?.no2,
                   'µg/m³',
                   Icons.cloud,
                 ),
                 const SizedBox(width: 12),
                 _buildPollutantCard(
                   'O3',
-                  '21.5',
+                  _airQuality?.o3,
                   'µg/m³',
                   Icons.wb_sunny,
                 ),
               ],
             ),
-
             const SizedBox(height: 20),
-
             Center(
               child: Text(
-                'All pollutant values are sample data.',
+                'Data provided by World Air Quality Index (WAQI).',
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12,
                   color: Colors.grey.shade500,

@@ -1,7 +1,7 @@
 
 class AirQuality {
   final String city;
-  final int aqi;
+  final int? aqi;
   final String dominantPollutant;
   final double? pm25;
   final double? pm10;
@@ -20,38 +20,64 @@ class AirQuality {
     this.updateTime,
   });
 
-  // Convert JSON data into an AirQuality object
+  static double? _toDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString());
+  }
+
+  static double? _getPollutant(
+    Map<String, dynamic> iaqi,
+    String pollutant,
+  ) {
+    final pollutantData = iaqi[pollutant];
+
+    if (pollutantData is! Map) return null;
+
+    return _toDouble(pollutantData['v']);
+  }
+
   factory AirQuality.fromJson(Map<String, dynamic> json) {
-    final iaqi = json['iaqi'] ?? {};
-    final cityData = json['city'] ?? {};
-    final timeData = json['time'] ?? {};
+    final iaqi = json['iaqi'] is Map
+        ? Map<String, dynamic>.from(json['iaqi'])
+        : <String, dynamic>{};
+
+    final cityData = json['city'] is Map
+        ? Map<String, dynamic>.from(json['city'])
+        : <String, dynamic>{};
+
+    final timeData = json['time'] is Map
+        ? Map<String, dynamic>.from(json['time'])
+        : <String, dynamic>{};
+
+    final rawAqi = json['aqi'];
+
+    final int? parsedAqi = rawAqi is num
+        ? rawAqi.toInt()
+        : int.tryParse(rawAqi?.toString() ?? '');
 
     return AirQuality(
-      city: cityData['name'] ?? 'Unknown location',
-      aqi: (json['aqi'] as num?)?.toInt() ?? 0,
-      dominantPollutant: json['dominentpol'] ?? 'Unknown',
-      pm25: (iaqi['pm25']?['v'] as num?)?.toDouble(),
-      pm10: (iaqi['pm10']?['v'] as num?)?.toDouble(),
-      no2: (iaqi['no2']?['v'] as num?)?.toDouble(),
-      o3: (iaqi['o3']?['v'] as num?)?.toDouble(),
-      updateTime: timeData['s'],
+      city: cityData['name']?.toString() ?? 'Unknown location',
+      aqi: parsedAqi,
+      dominantPollutant:
+          json['dominentpol']?.toString() ?? 'Unknown',
+      pm25: _getPollutant(iaqi, 'pm25'),
+      pm10: _getPollutant(iaqi, 'pm10'),
+      no2: _getPollutant(iaqi, 'no2'),
+      o3: _getPollutant(iaqi, 'o3'),
+      updateTime: timeData['s']?.toString(),
     );
   }
 
-  // Determine AQI category
   String get aqiCategory {
-    if (aqi <= 50) {
-      return 'Good';
-    } else if (aqi <= 100) {
-      return 'Moderate';
-    } else if (aqi <= 150) {
+    if (aqi == null) return 'Data unavailable';
+    if (aqi! <= 50) return 'Good';
+    if (aqi! <= 100) return 'Moderate';
+    if (aqi! <= 150) {
       return 'Unhealthy for Sensitive Groups';
-    } else if (aqi <= 200) {
-      return 'Unhealthy';
-    } else if (aqi <= 300) {
-      return 'Very Unhealthy';
-    } else {
-      return 'Hazardous';
     }
+    if (aqi! <= 200) return 'Unhealthy';
+    if (aqi! <= 300) return 'Very Unhealthy';
+    return 'Hazardous';
   }
 }
