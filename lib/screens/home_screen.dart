@@ -1,8 +1,43 @@
 
 import 'package:flutter/material.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final TextEditingController _cityController =
+      TextEditingController();
+
+  void _searchCity() {
+    final city = _cityController.text.trim();
+
+    if (city.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a city name.'),
+        ),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Searching for $city... AQI lookup will be added next.',
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _cityController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,11 +73,14 @@ class HomeScreen extends StatelessWidget {
 
             // City search field
             TextField(
+              controller: _cityController,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _searchCity(),
               decoration: InputDecoration(
                 hintText: 'Enter city name...',
                 prefixIcon: const Icon(Icons.location_city),
                 suffixIcon: IconButton(
-                  onPressed: () {},
+                  onPressed: _searchCity,
                   icon: const Icon(Icons.search),
                 ),
                 border: OutlineInputBorder(
@@ -53,7 +91,6 @@ class HomeScreen extends StatelessWidget {
 
             const SizedBox(height: 32),
 
-            // AQI information section
             const Text(
               'Air Quality Overview',
               style: TextStyle(
