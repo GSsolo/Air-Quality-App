@@ -45,7 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
           await CityPreferencesService.getRecentCities();
 
       if (savedCity != null && savedCity.trim().isNotEmpty) {
-        initialCity = savedCity;
+        initialCity = savedCity.trim();
       }
     } catch (_) {
       // Gunakan Jakarta jika penyimpanan gagal dibaca.
@@ -72,13 +72,22 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _airQuality = null;
+      _currentCity = normalizedCity;
     });
 
     try {
       final result =
           await WaqiApiService.fetchByCity(normalizedCity);
 
-      // Simpan kota setelah data berhasil diperoleh.
+      if (!mounted) return;
+
+      setState(() {
+        _airQuality = result;
+        _isLoading = false;
+      });
+
+      // Simpan kota hanya setelah data berhasil diperoleh.
       try {
         await CityPreferencesService.saveLastCity(
           normalizedCity,
@@ -91,26 +100,19 @@ class _HomeScreenState extends State<HomeScreen> {
         final recentCities =
             await CityPreferencesService.getRecentCities();
 
-        if (mounted) {
-          setState(() {
-            _recentCities = recentCities;
-          });
-        }
+        if (!mounted) return;
+
+        setState(() {
+          _recentCities = recentCities;
+        });
       } catch (_) {
         // Kegagalan penyimpanan tidak membatalkan data AQI.
       }
-
-      if (!mounted) return;
-
-      setState(() {
-        _airQuality = result;
-        _currentCity = normalizedCity;
-        _isLoading = false;
-      });
     } catch (error) {
       if (!mounted) return;
 
       setState(() {
+        _airQuality = null;
         _errorMessage = error.toString();
         _isLoading = false;
       });
@@ -372,7 +374,9 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
-              onPressed: () => _loadCity(_currentCity),
+              onPressed: _isLoading
+                  ? null
+                  : () => _loadCity(_currentCity),
               icon: const Icon(Icons.refresh),
               label: const Text('Try Again'),
               style: ElevatedButton.styleFrom(
